@@ -1,0 +1,21 @@
+{
+  "name": "lichessmatchar",
+  "version": "1.0.0",
+  "description": "JavaScript AR exercise that allows you to play a lichess game.",
+  "homepage": "https://github.com/Zelaxel/LichessMatchAR#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Zelaxel/LichessMatchAR.git"
+  },
+  "author": "Alejandro Ramírez Lorenzo & Jesus Pedro Toro del Dedo",
+  "scripts": {
+    "start": "parcel src/index.html --open",
+    "build": "parcel build src/index.html --dist-dir dist"
+  },
+  "devDependencies": {
+    "parcel": "^2.16.4"
+  },
+  "dependencies": {
+    "chess.js": "^1.4.0"
+  }
+}
