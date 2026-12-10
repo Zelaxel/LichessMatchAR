@@ -13,7 +13,10 @@
     "build": "parcel build src/index.html --dist-dir dist"
   },
   "devDependencies": {
-    "parcel": "^2.16.4"
+    "buffer": "^6.0.3",
+    "parcel": "^2.16.4",
+    "path-browserify": "^1.0.1",
+    "process": "^0.11.10"
   },
   "dependencies": {
     "chess.js": "^1.4.0",
