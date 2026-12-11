@@ -29,3 +29,8 @@ export function isCheckMate() {
 export function undoMove() {
     chess.undo();
 }
+
+export function getLegalMoves(square) {
+const moves = chess.moves({ square: square, verbose: true });
+return moves.map(m => m.to)
+}

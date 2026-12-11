@@ -11,7 +11,9 @@ import { XRControllerModelFactory } from "three/examples/jsm/webxr/XRControllerM
 let camera, scene, renderer;
 let controller0, controller1;
 const objects = [];
+const spheres = [];
 const controllerActionRadius = 0.1;
+let showLegalMoves = false;
 
 let fbxLoader = new FBXLoader()
 
@@ -77,18 +79,7 @@ function setUpController(n) {
     const model = controllerModelFactory.createControllerModel(controller, material);
     controller.add(model);
 
-    const materialSphereHand = new THREE.MeshPhongMaterial({
-        color: new THREE.Color("rgb(240,112,112)"),
-        shininess: 1,
-        transparent: true,
-        opacity: 0.3,
-    });
-
-    const sphere = new THREE.Mesh(
-        new THREE.SphereGeometry(controllerActionRadius, 20, 20),
-        materialSphereHand
-    );
-    controller.add(sphere);
+    controller.add(getSphere(controllerActionRadius, 0.3));
     controller.grab = false;
     controller.currentObject = null;
 
@@ -103,8 +94,12 @@ function onGrab(controller) {
 /* Drop event. */
 function onDrop(controller) {
     controller.grab = false;
-    controller.currentObject = null;
-    
+    showLegalMoves = false;
+    hideSpheres();
+    if(controller.currentObject) {
+        controller.currentObject.position.copy(squareToLocal(controller.currentObject.square));
+        controller.currentObject = null;
+    }
 }
 
 /*
@@ -115,6 +110,26 @@ function moveObject(controller) {
     let obj = getCurrentObject(controller)
     if (obj) {
         obj.position.copy(controller.position);
+        if(!showLegalMoves) {
+            showSpheres(CHESS.getLegalMoves(obj.square));
+            showLegalMoves = true;
+        }
+    }
+}
+
+function showSpheres(legalMoves){
+    console.log(legalMoves);
+    for(let i=0; i<spheres.length; i++){
+        if(legalMoves.includes(spheres[i].square)){
+            spheres[i].visible = true;
+            console.log("SI");
+        }
+    }
+}
+
+function hideSpheres(){
+    for(let i=0; i<spheres.length; i++){
+        spheres[i].visible = false;
     }
 }
 
@@ -202,12 +217,19 @@ function initGame() {
     for(let i=0; i<8; i++){
         for(let j=0; j<8; j++) {
             const box = status[i][j];
-            if(!box) continue;
-            const mesh = basePieces.get(box.type + box.color).clone();
-            mesh.position.copy(squareToLocal(box.square));
-            mesh.square = box.square;
-            scene.add(mesh);
-            objects.push(mesh);
+            if(box) {
+                const mesh = basePieces.get(box.type + box.color).clone();
+                mesh.position.copy(squareToLocal(box.square));
+                mesh.square = box.square;
+                scene.add(mesh);
+                objects.push(mesh);
+            }
+            const sphere = getSphere(0.04, 0.7);
+            sphere.position.copy(parsePosition(i, j));
+            scene.add(sphere);
+            sphere.visible = false;
+            sphere.square = parseSquare(i, j);
+            spheres.push(sphere);
         }
     }
 }
@@ -229,10 +251,18 @@ function parseName(name) {
 function squareToLocal(sq) {
     const f = FILES.indexOf(sq[0]);
     const r = Number(sq[1]) - 1;
+    return parsePosition(f, r);
+}
+
+function parseSquare(file, row) {
+    return FILES[file] + (row + 1);
+}
+
+function parsePosition(file, row) {
     return new THREE.Vector3(
-        B.cx + B.half - (f + 0.5) * B.sq,
+        B.cx + B.half - (file + 0.5) * B.sq,
         B.cy,
-        B.cz + B.half - (r + 0.5) * B.sq
+        B.cz + B.half - (row + 0.5) * B.sq
     );
 }
 
@@ -272,4 +302,18 @@ function applyMove(uci) {
     }
 
     movePiece(from, to);
+}
+
+function getSphere(radius, opacity){
+    const material = new THREE.MeshPhongMaterial({
+        color: new THREE.Color("rgb(240,112,112)"),
+        shininess: 1,
+        transparent: true,
+        opacity: opacity,
+    });
+
+    return  new THREE.Mesh(
+        new THREE.SphereGeometry(radius, 20, 20),
+        material
+    );
 }
