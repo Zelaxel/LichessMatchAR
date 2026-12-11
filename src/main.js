@@ -8,61 +8,90 @@ import blackPiecesModel from './models/Black_Chess_Pieces.fbx'
 import { XRControllerModelFactory } from "three/examples/jsm/webxr/XRControllerModelFactory.js";
 
 
+const FILES = "abcdefgh";
+const pieces = new Map(); // "e2" -> mesh
+const basePieces = new Map();
+let B;                    // métricas del tablero (unidades originales del FBX)
+const center = new THREE.Vector3(0, -0.5, -0.5);
+const scaleBoard = 0.001;
+const scalePiece = 0.09;
 let camera, scene, renderer;
 let controller0, controller1;
 const objects = [];
 const spheres = [];
 const controllerActionRadius = 0.1;
+const squareActionRadius = 0.04;
 let showLegalMoves = false;
 
 let fbxLoader = new FBXLoader()
 
 initConfiguration();
-initScene();
 
 async function initConfiguration() {
     const container = document.createElement("div");
     document.body.appendChild(container);
-
+    
     scene = new THREE.Scene()
-
+    
     camera = new THREE.PerspectiveCamera(
         70,
         window.innerWidth / window.innerHeight,
         0.01,
         40
     );
-
+    
     camera.position.set(0, 3, 3);
     camera.rotation.set(-0.4, 0, 0);
-
-    CHESS
+    
     await loadBoard();
     await loadPieces();
-    initBoard();
-
+    
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     renderer.setSize(window.innerWidth, window.innerHeight);
     
     renderer.xr.enabled = true;
-
+    
     container.appendChild(renderer.domElement);
-
+    
     document.body.appendChild(ARButton.createButton(renderer));
     renderer.setAnimationLoop(render);
-
+    
     // Set controllers.
     controller0 = setUpController(0);
     controller1 = setUpController(1);
-
+    
     controller0.addEventListener('selectstart', () => onGrab(controller0));
     controller1.addEventListener('selectstart', () => onGrab(controller1));
     controller0.addEventListener('selectend', () => onDrop(controller0));
     controller1.addEventListener('selectend', () => onDrop(controller1));
-
+    
     scene.add(controller0);
     scene.add(controller1);   
+    
+    initScene();
+}
+
+function initScene() {
+    var light = new THREE.HemisphereLight(
+        0xffffbb,       // Sky Color
+        0x080820,       // Ground Color
+        1               // Intensity
+    );
+    light.position.set(0.5, 1, 0.25);
+    scene.add(light);
+    
+    CHESS.initChess()
+    initSpheres();
+    
+    refreshBoard();
+}
+
+function render() {
+    if(controller0.grab) moveObject(controller0);
+    if(controller1.grab) moveObject(controller1);
+
+    renderer.render(scene, camera);
 }
 
 /* Set up the controller number 'n' (0 or 1)*/
@@ -92,8 +121,10 @@ function onGrab(controller) {
 /* Drop event. */
 function onDrop(controller) {
     controller.grab = false;
-    showLegalMoves = false;
-    hideSpheres();
+    if(showLegalMoves) {
+        showLegalMoves = false;
+        hideSpheres();
+    }
     if(controller.currentObject) {
         controller.currentObject.position.copy(squareToLocal(controller.currentObject.square));
         controller.currentObject = null;
@@ -115,6 +146,7 @@ function moveObject(controller) {
     }
 }
 
+/* Show the spheres where there is a legal move. */ 
 function showSpheres(legalMoves){
     console.log(legalMoves);
     for(let i=0; i<spheres.length; i++){
@@ -125,6 +157,7 @@ function showSpheres(legalMoves){
     }
 }
 
+/* Hide all spheres. */
 function hideSpheres(){
     for(let i=0; i<spheres.length; i++){
         spheres[i].visible = false;
@@ -151,32 +184,8 @@ function getDistance(p0, p1) {
     return Math.sqrt(Math.pow(dx,2) + Math.pow(dy,2) + Math.pow(dz,2))
 }
 
-function render() {
-    if(controller0.grab) moveObject(controller0);
-    if(controller1.grab) moveObject(controller1);
 
-    renderer.render(scene, camera);
-}
-
-function initScene() {
-    var light = new THREE.HemisphereLight(
-        0xffffbb,       // Sky Color
-        0x080820,       // Ground Color
-        1               // Intensity
-    );
-    light.position.set(0.5, 1, 0.25);
-    scene.add(light);
-}
-
-
-const FILES = "abcdefgh";
-const pieces = new Map(); // "e2" -> mesh
-const basePieces = new Map();
-let B;                    // métricas del tablero (unidades originales del FBX)
-const center = new THREE.Vector3(0, -0.5, -0.5);
-const scaleBoard = 0.001;
-const scalePiece = 0.09;
-
+/* Load the board model. */
 async function loadBoard() {
     const board = await fbxLoader.loadAsync(chessboardModel);
     
@@ -193,6 +202,7 @@ async function loadBoard() {
     B = { cx: center.x, cy: center.y, cz: center.z, sq: s.x / 8, half: s.x / 2 };
 }
 
+/* Load the pieces base models. */
 async function loadPieces() {
     const [white, black] = await Promise.all([
         fbxLoader.loadAsync(whitePiecesModel),
@@ -208,20 +218,11 @@ async function loadPieces() {
     }
 }
 
-function initBoard() {
-    CHESS.initChess();
-    const status = CHESS.getBoardState();
+/* Init the spheres that indiques legal moves. */
+function initSpheres() {
     for(let i=0; i<8; i++){
         for(let j=0; j<8; j++) {
-            const box = status[i][j];
-            if(box) {
-                const mesh = basePieces.get(box.type + box.color).clone();
-                mesh.position.copy(squareToLocal(box.square));
-                mesh.square = box.square;
-                scene.add(mesh);
-                objects.push(mesh);
-            }
-            const sphere = getSphere(0.04, 0.7);
+            const sphere = getSphere(squareActionRadius, 0.7);
             sphere.position.copy(parsePosition(i, j));
             scene.add(sphere);
             sphere.visible = false;
@@ -231,6 +232,7 @@ function initBoard() {
     }
 }
 
+/* Copies the distribution of the chess game into the 3D board. */ 
 function refreshBoard() {
     const status = CHESS.getBoardState();
 
@@ -252,6 +254,7 @@ function refreshBoard() {
     }
 }
 
+/* Transform the names of the 3D model of the pieces in to chess notation. Example: 'Pawn_White_0' -> 'pw'*/
 function parseName(name) {
     const nameMap = new Map([
         ["Pawn", "p"],
@@ -272,10 +275,12 @@ function squareToLocal(sq) {
     return parsePosition(f, r);
 }
 
+/* Transform the square file and row into chess notation. Example: (0, 0) -> 'a0'*/
 function parseSquare(file, row) {
     return FILES[file] + (row + 1);
 }
 
+/* Transform the square file and row into ·D coordinates. */
 function parsePosition(file, row) {
     return new THREE.Vector3(
         B.cx + B.half - (file + 0.5) * B.sq,
@@ -322,6 +327,7 @@ function applyMove(uci) {
     movePiece(from, to);
 }
 
+/* Returns an orange sphere. */
 function getSphere(radius, opacity){
     const material = new THREE.MeshPhongMaterial({
         color: new THREE.Color("rgb(240,112,112)"),
