@@ -39,9 +39,7 @@ async function initConfiguration() {
     CHESS
     await loadBoard();
     await loadPieces();
-    initGame();
-
-
+    initBoard();
 
     renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
@@ -210,10 +208,9 @@ async function loadPieces() {
     }
 }
 
-function initGame() {
+function initBoard() {
     CHESS.initChess();
     const status = CHESS.getBoardState();
-
     for(let i=0; i<8; i++){
         for(let j=0; j<8; j++) {
             const box = status[i][j];
@@ -230,6 +227,27 @@ function initGame() {
             sphere.visible = false;
             sphere.square = parseSquare(i, j);
             spheres.push(sphere);
+        }
+    }
+}
+
+function refreshBoard() {
+    const status = CHESS.getBoardState();
+
+    for(let i=0; i<objects.length; i++){
+        scene.remove(objects.pop())
+    }
+
+    for(let i=0; i<8; i++){
+        for(let j=0; j<8; j++) {
+            const box = status[i][j];
+            if(box) {
+                const mesh = basePieces.get(box.type + box.color).clone();
+                mesh.position.copy(squareToLocal(box.square));
+                mesh.square = box.square;
+                scene.add(mesh);
+                objects.push(mesh);
+            }
         }
     }
 }
