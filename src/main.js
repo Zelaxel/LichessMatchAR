@@ -121,14 +121,28 @@ function onGrab(controller) {
 /* Drop event. */
 function onDrop(controller) {
     controller.grab = false;
+    
+    // If are being shown hide the spheres.
     if(showLegalMoves) {
         showLegalMoves = false;
         hideSpheres();
     }
-    if(controller.currentObject) {
-        controller.currentObject.position.copy(squareToLocal(controller.currentObject.square));
-        controller.currentObject = null;
+    
+    // Eliminates the object from currentOcject.
+    const obj = controller.currentObject
+    controller.currentObject = null
+
+    // If the object exists then check if there near a legal square to land.
+    if(!obj) return;
+    
+    for(const sphere of getLegalSpheres(CHESS.getLegalMoves(obj.square))){
+        if (getDistance(obj.position, sphere.position) <= squareActionRadius) {
+            CHESS.move(obj.square, sphere.square);
+            obj.square = sphere.square;
+            break;
+        }
     }
+    obj.position.copy(squareToLocal(obj.square));
 }
 
 /*
@@ -140,36 +154,43 @@ function moveObject(controller) {
     if (obj) {
         obj.position.copy(controller.position);
         if(!showLegalMoves) {
-            showSpheres(CHESS.getLegalMoves(obj.square));
+            showSpheres(getLegalSpheres(CHESS.getLegalMoves(obj.square)));
             showLegalMoves = true;
         }
     }
 }
 
-/* Show the spheres where there is a legal move. */ 
-function showSpheres(legalMoves){
-    console.log(legalMoves);
-    for(let i=0; i<spheres.length; i++){
-        if(legalMoves.includes(spheres[i].square)){
-            spheres[i].visible = true;
-            console.log("SI");
+/* Set visible the spheres. */
+function showSpheres(spheres) {
+    for(const sphere of spheres) {
+        sphere.visible = true;
+    }
+}
+
+/* Return the spheres where there is a legal move. */ 
+function getLegalSpheres(legalMoves){
+    const legalSpheres = [];
+    for(const sphere of spheres) {
+        if(legalMoves.includes(sphere.square)){
+            legalSpheres.push(sphere);
         }
     }
+    return legalSpheres;
 }
 
 /* Hide all spheres. */
 function hideSpheres(){
-    for(let i=0; i<spheres.length; i++){
-        spheres[i].visible = false;
+    for(const sphere of spheres){
+        sphere.visible = false;
     }
 }
 
 /* Get the object that the controller is grabbing. */
 function getCurrentObject(controller) {
     if (!controller.currentObject) {
-        for(let i=0; i<objects.length; i++) {
-            if(getDistance(objects[i].position, controller.position) <= controllerActionRadius) {
-                controller.currentObject = objects[i];
+        for(const obj of objects) {
+            if(getDistance(obj.position, controller.position) <= controllerActionRadius) {
+                controller.currentObject = obj;
             }
         }
     }
