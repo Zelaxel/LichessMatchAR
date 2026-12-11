@@ -1,16 +1,15 @@
 import * as THREE from 'three'
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { ARButton } from 'three/examples/jsm/webxr/ARButton.js';
-
+import * as CHESS from './chessLogic.js';
 import chessboardModel from './models/Chess_Board_Collection.fbx'
 import whitePiecesModel from './models/White_Chess_Pieces.fbx'
 import blackPiecesModel from './models/Black_Chess_Pieces.fbx'
-import { ARButton } from "three/examples/jsm/webxr/ARButton.js";
 import { XRControllerModelFactory } from "three/examples/jsm/webxr/XRControllerModelFactory.js";
+
 
 let camera, scene, renderer;
 let controller0, controller1;
-let textureLoader = new THREE.TextureLoader();
 const objects = [];
 const controllerActionRadius = 0.1;
 
@@ -19,7 +18,7 @@ let fbxLoader = new FBXLoader()
 initConfiguration();
 initScene();
 
-function initConfiguration() {
+async function initConfiguration() {
     const container = document.createElement("div");
     document.body.appendChild(container);
 
@@ -35,7 +34,10 @@ function initConfiguration() {
     camera.position.set(0, 3, 3);
     camera.rotation.set(-0.4, 0, 0);
 
-    loadModel();
+    CHESS
+    await loadBoard();
+    await loadPieces();
+    initGame();
 
 
 
@@ -69,7 +71,7 @@ function setUpController(n) {
     const controller = renderer.xr.getControllerGrip(n);
 
     const material = new THREE.MeshPhongMaterial({
-        shininess: 6, shading: true, transparent: 1, opacity: 0.8,
+        shininess: 6, transparent: 1, opacity: 0.8,
     });
 
     const model = controllerModelFactory.createControllerModel(controller, material);
@@ -78,7 +80,6 @@ function setUpController(n) {
     const materialSphereHand = new THREE.MeshPhongMaterial({
         color: new THREE.Color("rgb(240,112,112)"),
         shininess: 1,
-        shading: true,
         transparent: true,
         opacity: 0.3,
     });
@@ -97,13 +98,13 @@ function setUpController(n) {
 /* Grab event. */
 function onGrab(controller) {
     controller.grab = true;
-    console.log(controller.currentObject)
 }
 
 /* Drop event. */
 function onDrop(controller) {
     controller.grab = false;
     controller.currentObject = null;
+    
 }
 
 /*
@@ -112,7 +113,9 @@ If there is not a current object then search.
 */
 function moveObject(controller) {
     let obj = getCurrentObject(controller)
-    if (obj) obj.position.copy(controller.position);
+    if (obj) {
+        obj.position.copy(controller.position);
+    }
 }
 
 /* Get the object that the controller is grabbing. */
@@ -155,64 +158,88 @@ function initScene() {
 
 const FILES = "abcdefgh";
 const pieces = new Map(); // "e2" -> mesh
+const basePieces = new Map();
 let B;                    // métricas del tablero (unidades originales del FBX)
-let anchor;
+const center = new THREE.Vector3(0, -0.5, -0.5);
+const scaleBoard = 0.001;
+const scalePiece = 0.09;
 
-async function loadModel() {
-    const [board, white, black] = await Promise.all([
-        fbxLoader.loadAsync(chessboardModel),
+async function loadBoard() {
+    const board = await fbxLoader.loadAsync(chessboardModel);
+    
+    // Set board.
+    board.scale.setScalar(scaleBoard);
+    board.position.copy(center);
+    board.rotation.y = Math.PI / 2;
+    scene.add(board);
+
+    // Check distances.
+    board.updateMatrixWorld(true);
+    const playable = new THREE.Box3().setFromObject(board.getObjectByName("Chess_Board"));
+    const s = playable.getSize(new THREE.Vector3());
+    B = { cx: center.x, cy: center.y, cz: center.z, sq: s.x / 8, half: s.x / 2 };
+}
+
+async function loadPieces() {
+    const [white, black] = await Promise.all([
         fbxLoader.loadAsync(whitePiecesModel),
-        fbxLoader.loadAsync(blackPiecesModel),
+        fbxLoader.loadAsync(blackPiecesModel)
     ]);
 
-    const chess = new THREE.Group(); // todo en unidades originales
-    chess.add(board, white, black);
-
-    // 1) Medir ANTES de escalar o mover nada
-    const playable = new THREE.Box3().setFromObject(board.getObjectByName("Chess_Board"));
-    const c = playable.getCenter(new THREE.Vector3());
-    const s = playable.getSize(new THREE.Vector3());
-    B = { cx: c.x, cz: c.z, sq: s.x / 8, half: s.x / 2 };
-
-    const frame = new THREE.Box3().setFromObject(board.getObjectByName("Chess_Board_Frame"));
-    const frameSize = frame.getSize(new THREE.Vector3());
-
-    // 2) Registrar qué pieza hay en cada casilla, según su posición real
     for (const group of [white, black]) {
         group.traverse((m) => {
             if (!m.isMesh) return;
-            const p = new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());
-            const rank = Math.floor((p.x - (B.cx - B.half)) / B.sq);
-            const file = Math.floor((p.z - (B.cz - B.half)) / B.sq);
-            pieces.set(FILES[file] + (rank + 1), m);
+            m.scale.setScalar(scalePiece);
+            basePieces.set(parseName(m.name), m);
         });
     }
-    console.log("Piezas:", pieces.size, [...pieces.keys()].sort().join(" "));
-    // esperado: 32 piezas, solo en filas 1, 2, 7 y 8
+}
 
-    // 3) Centrar, apoyar sobre y=0, escalar a 0.5 m y poner las blancas hacia ti
-    chess.position.set(-B.cx, -frame.min.y, -B.cz);
-    anchor = new THREE.Group();
-    anchor.add(chess);
-    anchor.scale.setScalar(0.5 / Math.max(frameSize.x, frameSize.z));
-    anchor.rotation.y = Math.PI / 2; // blancas en el lado de la cámara (+z)
-    scene.add(anchor);
+function initGame() {
+    CHESS.initChess();
+    const status = CHESS.getBoardState();
+
+    for(let i=0; i<8; i++){
+        for(let j=0; j<8; j++) {
+            const box = status[i][j];
+            if(!box) continue;
+            const mesh = basePieces.get(box.type + box.color).clone();
+            mesh.position.copy(squareToLocal(box.square));
+            mesh.square = box.square;
+            scene.add(mesh);
+            objects.push(mesh);
+        }
+    }
+}
+
+function parseName(name) {
+    const nameMap = new Map([
+        ["Pawn", "p"],
+        ["King", "k"],
+        ["Queen", "q"],
+        ["Rook", "r"],
+        ["Bishop", "b"],
+        ["Knight", "n"]
+    ]);
+    const splitName = name.split("_");
+    return nameMap.get(splitName[0]) + splitName[1][0].toLowerCase();
 }
 
 // Coordenadas locales (unidades originales) del centro de una casilla
 function squareToLocal(sq) {
     const f = FILES.indexOf(sq[0]);
     const r = Number(sq[1]) - 1;
-    return {
-        x: B.cx - B.half + (r + 0.5) * B.sq,
-        z: B.cz - B.half + (f + 0.5) * B.sq,
-    };
+    return new THREE.Vector3(
+        B.cx + B.half - (f + 0.5) * B.sq,
+        B.cy,
+        B.cz + B.half - (r + 0.5) * B.sq
+    );
 }
 
 function movePiece(from, to) {
     const m = pieces.get(from);
     if (!m) return console.warn("No hay pieza en", from);
-
+    
     const captured = pieces.get(to);
     if (captured) captured.visible = false;
 

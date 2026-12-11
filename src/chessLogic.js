@@ -2,30 +2,30 @@ import {Chess} from 'chess.js';
 
 let chess;
 
-function initChess() {
+export function initChess() {
     chess = new Chess();
 }
 
-function move(from, to) {
+export function move(from, to) {
     chess.move({from: from, to: to});
 }
 
-function getBoardState() {
+export function getBoardState() {
     return chess.board();
 }
 
-function getCurrentTurn() {
+export function getCurrentTurn() {
     return chess.turn();
 }
 
-function isCheck() {
+export function isCheck() {
     return chess.isCheck();
 }
 
-function isCheckMate() {
+export function isCheckMate() {
     return chess.isCheckMate();
 }
 
-function undoMove() {
+export function undoMove() {
     chess.undo();
 }
