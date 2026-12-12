@@ -7,7 +7,7 @@ export function initChess() {
 }
 
 export function move(from, to) {
-    chess.move({from: from, to: to});
+    chess.move({from: from, to: to, promotion: 'q'});
 }
 
 export function getBoardState() {
