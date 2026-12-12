@@ -82,7 +82,7 @@ function initScene() {
     
     CHESS.initChess()
     initSpheres();
-    
+    initPiecesMap();
     refreshBoard();
 }
 
@@ -140,10 +140,7 @@ function onDrop(controller) {
     for(const {squareSphere, sphere} of getLegalSpheres(CHESS.getLegalMoves(squareObj))){
         if (getDistance(obj.position, sphere.position) <= squareActionRadius) {
             CHESS.move(squareObj, squareSphere);
-            pieces.set(squareObj, null);
-            scene.remove(pieces.get(squareSphere));
-            pieces.set(squareSphere, obj);
-            obj.position.copy(squareToLocal(squareSphere));
+            refreshBoard();
             return;
         }
     }
@@ -262,11 +259,18 @@ function initSpheres() {
     }
 }
 
+function clearBoard() {
+    for(const [square, obj] of pieces) {
+        scene.remove(obj);
+        pieces.set(square, null);
+    }
+}
+
 /* Copies the distribution of the chess game into the 3D board. */ 
 function refreshBoard() {
     const status = CHESS.getBoardState();
 
-    initPiecesMap();
+    clearBoard();
 
     for(let i=0; i<8; i++){
         for(let j=0; j<8; j++) {
