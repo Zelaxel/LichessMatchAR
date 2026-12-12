@@ -11,14 +11,13 @@ import { XRControllerModelFactory } from "three/examples/jsm/webxr/XRControllerM
 const FILES = "abcdefgh";
 const pieces = new Map(); // "e2" -> mesh
 const basePieces = new Map();
+const spheres = new Map();
 let B;                    // métricas del tablero (unidades originales del FBX)
 const center = new THREE.Vector3(0, -0.5, -0.5);
 const scaleBoard = 0.001;
 const scalePiece = 0.09;
 let camera, scene, renderer;
 let controller0, controller1;
-const objects = [];
-const spheres = [];
 const controllerActionRadius = 0.1;
 const squareActionRadius = 0.04;
 let showLegalMoves = false;
@@ -109,6 +108,7 @@ function setUpController(n) {
     controller.add(getSphere(controllerActionRadius, 0.3));
     controller.grab = false;
     controller.currentObject = null;
+    controller.currentSquare = null;
 
     return controller;
 }
@@ -130,19 +130,24 @@ function onDrop(controller) {
     
     // Eliminates the object from currentOcject.
     const obj = controller.currentObject
+    const squareObj = controller.currentSquare
     controller.currentObject = null
+    controller.currentSquare = null
 
     // If the object exists then check if there near a legal square to land.
-    if(!obj) return;
+    if(!obj || !squareObj) return;
     
-    for(const sphere of getLegalSpheres(CHESS.getLegalMoves(obj.square))){
+    for(const {squareSphere, sphere} of getLegalSpheres(CHESS.getLegalMoves(squareObj))){
         if (getDistance(obj.position, sphere.position) <= squareActionRadius) {
-            CHESS.move(obj.square, sphere.square);
-            obj.square = sphere.square;
-            break;
+            CHESS.move(squareObj, squareSphere);
+            pieces.set(squareObj, null);
+            scene.remove(pieces.get(squareSphere));
+            pieces.set(squareSphere, obj);
+            obj.position.copy(squareToLocal(squareSphere));
+            return;
         }
     }
-    obj.position.copy(squareToLocal(obj.square));
+    obj.position.copy(squareToLocal(squareObj));
 }
 
 /*
@@ -150,37 +155,30 @@ Move current object
 If there is not a current object then search.
 */
 function moveObject(controller) {
-    let obj = getCurrentObject(controller)
+    const {squareObj, obj} = getCurrentObject(controller);
     if (obj) {
         obj.position.copy(controller.position);
         if(!showLegalMoves) {
-            showSpheres(getLegalSpheres(CHESS.getLegalMoves(obj.square)));
+            for(const {squareSphere, sphere} of getLegalSpheres(CHESS.getLegalMoves(squareObj))){
+                sphere.visible = true;
+            }
             showLegalMoves = true;
         }
-    }
-}
-
-/* Set visible the spheres. */
-function showSpheres(spheres) {
-    for(const sphere of spheres) {
-        sphere.visible = true;
     }
 }
 
 /* Return the spheres where there is a legal move. */ 
 function getLegalSpheres(legalMoves){
     const legalSpheres = [];
-    for(const sphere of spheres) {
-        if(legalMoves.includes(sphere.square)){
-            legalSpheres.push(sphere);
-        }
+    for(const square of legalMoves) {
+        legalSpheres.push({squareSphere: square, sphere: spheres.get(square)});
     }
     return legalSpheres;
 }
 
 /* Hide all spheres. */
 function hideSpheres(){
-    for(const sphere of spheres){
+    for(const [square, sphere] of spheres){
         sphere.visible = false;
     }
 }
@@ -188,13 +186,15 @@ function hideSpheres(){
 /* Get the object that the controller is grabbing. */
 function getCurrentObject(controller) {
     if (!controller.currentObject) {
-        for(const obj of objects) {
+        for(const [square, obj] of pieces) {
+            if(!obj) continue;
             if(getDistance(obj.position, controller.position) <= controllerActionRadius) {
                 controller.currentObject = obj;
+                controller.currentSquare = square;
             }
         }
     }
-    return controller.currentObject;
+    return {squareObj: controller.currentSquare, obj: controller.currentObject};
 }
 
 /* Returns de distance between 2 positions. */
@@ -239,6 +239,15 @@ async function loadPieces() {
     }
 }
 
+/* Init pieces map */
+function initPiecesMap() {
+    for(let i=0; i<8; i++){
+        for(let j=0; j<8; j++) {
+            pieces.set(parseSquare(i, j), null);
+        }
+    }
+}
+
 /* Init the spheres that indiques legal moves. */
 function initSpheres() {
     for(let i=0; i<8; i++){
@@ -247,8 +256,8 @@ function initSpheres() {
             sphere.position.copy(parsePosition(i, j));
             scene.add(sphere);
             sphere.visible = false;
-            sphere.square = parseSquare(i, j);
-            spheres.push(sphere);
+            const square = parseSquare(i, j);
+            spheres.set(square, sphere);
         }
     }
 }
@@ -257,20 +266,16 @@ function initSpheres() {
 function refreshBoard() {
     const status = CHESS.getBoardState();
 
-    for(let i=0; i<objects.length; i++){
-        scene.remove(objects.pop())
-    }
+    initPiecesMap();
 
     for(let i=0; i<8; i++){
         for(let j=0; j<8; j++) {
-            const box = status[i][j];
-            if(box) {
-                const mesh = basePieces.get(box.type + box.color).clone();
-                mesh.position.copy(squareToLocal(box.square));
-                mesh.square = box.square;
-                scene.add(mesh);
-                objects.push(mesh);
-            }
+            const piece = status[i][j];
+            if(!piece) continue
+            const mesh = basePieces.get(piece.type + piece.color).clone();
+            mesh.position.copy(squareToLocal(piece.square));
+            scene.add(mesh);
+            pieces.set(piece.square, mesh);
         }
     }
 }
